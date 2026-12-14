@@ -11,7 +11,7 @@
 インストールでは、次のことをします。
 1. Maya のモジュールファイル <ユーザーの Maya フォルダ>/modules/create_crypto.mod を作ります。
    これで Maya を再起動しても create_crypto が読み込めます。
-2. 今開いているシェルフに「CREATE_CRYPTO」ボタンを追加します。
+2. 今開いているシェルフに「CREATE_CRYPTO」ボタンと、セットで入る「CRYPTO_PLAYBLAST」（書き出し）ボタンを追加します。
 3. CREATE_CRYPTO を開きます（開いていた CREATE_CRYPTO は閉じて、選んだバージョンで開き直します）。
 
 CREATE_CRYPTO の右上の ⋮ →「バージョン...」からも、同じ画面を開けます。
@@ -27,7 +27,6 @@ import urllib.parse
 import urllib.request
 
 TOOL = "CREATE_CRYPTO"
-DOC_TAG = "CREATE_CRYPTO"
 PKG = "create_crypto"
 MOD_NAME = "create_crypto.mod"
 HERE = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
@@ -38,15 +37,20 @@ RAW = "https://raw.githubusercontent.com/%s/%s/" % (GITHUB_REPO, GITHUB_BRANCH)
 TIMEOUT = 20
 NOTES_FILE = "変更点.txt"           # in each release folder (make_release.py writes it from CHANGELOG.md)
 
-# create_crypto.ui のパネルの workspaceControl（インストールのときに閉じる）
-WORKSPACE = "CreateCryptoPanelWorkspaceControl"
+# セットで入るツール。shelf: ボタンの名前と docTag、workspace: パネルの workspaceControl（インストールのときに閉じる）
+TOOLS = [
+    dict(pkg="create_crypto", shelf="CREATE_CRYPTO", short="CR", workspace="CreateCryptoPanelWorkspaceControl",
+         note="CREATE_CRYPTO（キャラクターごとのクリプトのレンダーレイヤーを作る）を開きます"),
+    dict(pkg="crypto_playblast", shelf="CRYPTO_PLAYBLAST", short="CPB", workspace="CryptoPlayblastPanelWorkspaceControl",
+         note="CRYPTO_PLAYBLAST（フォルダの中のシーンのクリプトをプレイブラストで書き出す）を開きます"),
+]
 
 LAUNCH = '''import sys
 _p = r"{root}"
 if _p not in sys.path:
     sys.path.append(_p)
-import create_crypto
-create_crypto.show()
+import {pkg}
+{pkg}.show()
 '''
 
 
@@ -85,6 +89,11 @@ def version_of(root):
 
 def version_key(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+
+def tools_in(root):
+    """TOOLS that are in ``root`` (v0.1.0 has create_crypto only)."""
+    return [t for t in TOOLS if os.path.isfile(os.path.join(root, t["pkg"], "__init__.py"))]
 
 
 def is_dev(root):
@@ -213,42 +222,49 @@ def _shelf_top():
 def _remove_buttons():
     import maya.cmds as cmds
     top = _shelf_top()
+    tags = [t["shelf"] for t in TOOLS]
     removed = 0
     for shelf in cmds.tabLayout(top, query=True, childArray=True) or []:
         for b in cmds.shelfLayout(shelf, query=True, childArray=True) or []:
-            if cmds.objectTypeUI(b) == "shelfButton" and cmds.shelfButton(b, query=True, docTag=True) == DOC_TAG:
+            if cmds.objectTypeUI(b) == "shelfButton" and cmds.shelfButton(b, query=True, docTag=True) in tags:
                 cmds.deleteUI(b)
                 removed += 1
     return removed
 
 
-def _menu_items(root):
+def _menu_items(root, pkg):
     """Right-click items of the shelf button."""
     dev = globals().get("_dev_menu_items")
-    return dev(root) if dev is not None and is_dev(root) else []
+    return dev(root, pkg) if dev is not None and is_dev(root) else []
 
 
 
 
-def _add_button(root):
+def _add_buttons(root):
     import maya.cmds as cmds
     top = _shelf_top()
     shelf = cmds.tabLayout(top, query=True, selectTab=True)
-    cmds.setParent(top + "|" + shelf)
-    items = _menu_items(root)
-    kwargs = dict(label=TOOL, annotation="CREATE_CRYPTO（ディスプレイレイヤーからクリプトのレンダーレイヤーを作る）を開きます",
-                  command=LAUNCH.format(root=root), sourceType="python", docTag=DOC_TAG)
+    for tool in tools_in(root):
+        cmds.setParent(top + "|" + shelf)
+        _add_button(root, tool)
+    cmds.saveAllShelves(top)
+    return shelf
+
+
+def _add_button(root, tool):
+    import maya.cmds as cmds
+    items = _menu_items(root, tool["pkg"])
+    kwargs = dict(label=tool["shelf"], annotation=tool["note"],
+                  command=LAUNCH.format(root=root, pkg=tool["pkg"]), sourceType="python", docTag=tool["shelf"])
     if items:
         kwargs.update(annotation=kwargs["annotation"] + "。右クリック：" + "・".join(t for t, _ in items),
                       menuItem=items, menuItemPython=list(range(len(items))))
-    icon = root + "/create_crypto/icons/create_crypto.png"
+    icon = "%s/%s/icons/%s.png" % (root, tool["pkg"], tool["pkg"])
     if os.path.isfile(icon):
         kwargs["image"] = icon
     else:
-        kwargs.update(image="pythonFamily.png", imageOverlayLabel="CR")
-    button = cmds.shelfButton(**kwargs)
-    cmds.saveAllShelves(top)
-    return shelf, button
+        kwargs.update(image="pythonFamily.png", imageOverlayLabel=tool["short"])
+    return cmds.shelfButton(**kwargs)
 
 
 def _message(text):
@@ -261,21 +277,24 @@ def _message(text):
         pass
 
 
-def _close_panel():
-    """開いている CREATE_CRYPTO のパネル（workspaceControl）を閉じる。"""
-    mod = sys.modules.get(PKG + ".ui")
-    if mod is not None:
+def _close_panels():
+    """開いているパネル（workspaceControl）を全部閉じる。開いていたツールの pkg の一覧を返す。"""
+    import maya.cmds as cmds
+    opened = []
+    for tool in TOOLS:
         try:
-            mod.close()
-            return
+            if not cmds.workspaceControl(tool["workspace"], exists=True):
+                continue
+        except Exception:                    # no UI (mayapy)
+            continue
+        opened.append(tool["pkg"])
+        try:
+            sys.modules[tool["pkg"] + ".ui"].close()
         except Exception:
             pass
-    try:
-        import maya.cmds as cmds
-        if cmds.workspaceControl(WORKSPACE, exists=True):
-            cmds.deleteUI(WORKSPACE)
-    except Exception:
-        pass
+        if cmds.workspaceControl(tool["workspace"], exists=True):
+            cmds.deleteUI(tool["workspace"])
+    return opened
 
 
 def _load(root):
@@ -286,28 +305,30 @@ def _load(root):
                    or not os.path.isfile(os.path.join(p or ".", PKG, "__init__.py"))]
     if root not in sys.path:
         sys.path.insert(0, root)
-    for k in [k for k in list(sys.modules) if k == PKG or k.startswith(PKG + ".")]:
-        del sys.modules[k]
-    import create_crypto
-    return create_crypto
+    for pkg in [t["pkg"] for t in TOOLS]:
+        for k in [k for k in list(sys.modules) if k == pkg or k.startswith(pkg + ".")]:
+            del sys.modules[k]
 
 
 # ---------------------------------------------------------------------------
 def install(root=HERE, launch=True):
-    """Register ``root`` (a folder with create_crypto/), add the shelf button and
-    (optionally) open CREATE_CRYPTO from it."""
+    """Register ``root`` (a folder with create_crypto/ and crypto_playblast/), add the shelf
+    buttons and (optionally) open the panels that were open (CREATE_CRYPTO when none was)."""
     root = root.replace("\\", "/")
     if not version_of(root):
         raise RuntimeError("create_crypto フォルダが見つかりません: %s" % root)
-    _close_panel()
+    opened = _close_panels()
     path = _write_mod(root)
     _remove_buttons()
-    shelf, _button = _add_button(root)
-    create_crypto = _load(root)
+    shelf = _add_buttons(root)
+    _load(root)
     _message("CREATE_CRYPTO v%s をインストールしました。\nシェルフ「%s」にボタンを追加しました。" % (version_of(root), shelf))
     print("[CREATE_CRYPTO] モジュールファイル: %s（%s）" % (path, root))
     if launch:
-        create_crypto.show()
+        import importlib
+        names = [t["pkg"] for t in tools_in(root)]
+        for pkg in [p for p in opened if p in names] or [PKG]:
+            importlib.import_module(pkg).show()
     return path
 
 
@@ -319,7 +340,7 @@ def uninstall():
         os.remove(path)
     removed = _remove_buttons()
     cmds.saveAllShelves(_shelf_top())
-    _close_panel()
+    _close_panels()
     _message("CREATE_CRYPTO をアンインストールしました。\nシェルフのボタン %d 個と、モジュールファイルを削除しました。" % removed)
     return removed
 

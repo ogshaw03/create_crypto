@@ -1,0 +1,92 @@
+{
+  "character": "SnowLeopard",
+  "root": "leopard_rig",
+  "source": "SnowLeopard_Rig_ok_V03_Layerrule.ma",
+  "collections": [
+    {
+      "name": "Hair_Layer",
+      "members": [
+        "snow_mesh|SnowLeopard:Hair_back2_Geo",
+        "snow_mesh|SnowLeopard:Hair_back3_Geo",
+        "snow_mesh|SnowLeopard:Hair_back_Geo",
+        "snow_mesh|SnowLeopard:Hair_side_Geo"
+      ],
+      "color": "#c75a6e"
+    },
+    {
+      "name": "Hair_Front_Layer",
+      "members": [
+        "snow_mesh|SnowLeopard:Hair_Front_Geo"
+      ],
+      "color": "#539e08"
+    },
+    {
+      "name": "Eye_Layer",
+      "members": [
+        "snow_mesh|SnowLeopard:Eye_HighLight_L",
+        "snow_mesh|SnowLeopard:Pupil_Geo_R"
+      ],
+      "color": "#5ac7b2"
+    },
+    {
+      "name": "Face_layer",
+      "members": [
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|Face_Geo1|FaceShadow",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|Face_Geo1|polySurface20",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|SnowLeopard:Nose_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|SnowLeopard:Teeth_A_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|SnowLeopard:Teeth_B_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|SnowLeopard:Tongue_Geo",
+        "snow_mesh|polySurface15",
+        "snow_mesh|polySurface17",
+        "snow_mesh|polySurface19"
+      ],
+      "color": "#e219ff"
+    },
+    {
+      "name": "Body_Layer",
+      "members": [
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|Body_Geo"
+      ],
+      "color": "#19ff53"
+    },
+    {
+      "name": "buroti",
+      "members": [
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Cloth_Geo_grp|SnowLeopard:Gem_Geo"
+      ],
+      "color": "#3619ff"
+    },
+    {
+      "name": "Cloth_White_Layer",
+      "members": [
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Cloth_Geo_grp|SnowLeopard:Collar_Geo_grp|SnowLeopard:Frills_Geo_grp",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Cloth_Geo_grp|SnowLeopard:Cravat_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Cloth_Geo_grp|SnowLeopard:Shirts_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Cloth_Geo_grp|SnowLeopard:Shoes_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Cloth_Geo_grp|SnowLeopard:Sleeve_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Pants_Geo_grp|SnowLeopard:Pants_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Pants_Geo_grp|SnowLeopard:Suspenders_Geo",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Tail_Geo",
+        "snow_mesh|SnowLeopard_Rig_vF02_Miao:SnowLeopard:Socks_Geo"
+      ],
+      "color": "#a5c75a"
+    },
+    {
+      "name": "Ear_Layer",
+      "members": [
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|SnowLeopard:Ears_Geo|polySurface21",
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Face_Geo_grp|SnowLeopard:Ears_Geo|polySurface22",
+        "snow_mesh|polySurface23"
+      ],
+      "color": "#9e0808"
+    },
+    {
+      "name": "Cloth_Black_Layer",
+      "members": [
+        "SnowLeopard_Group|Geometry|SnowLeopard:geo|SnowLeopard:Leopard_Geo|SnowLeopard:Cloth_Geo_grp|SnowLeopard:Collar_Geo_grp|SnowLeopard:Collar_Geo"
+      ],
+      "color": "#7c5ac7"
+    }
+  ]
+}
