@@ -1,0 +1,27 @@
+CREATE_CRYPTO v0.3.0
+作成日時: 2026-12-16 13:33
+
+インストール: install_create_crypto.py を Maya（2025。2023 以降で動きます）のビューポートにドラッグ＆ドロップし、バージョンを選んで「インストール」。
+インストールのあとは、CREATE_CRYPTO の右上の ⋮ →「バージョン...」で、ほかのバージョンに切り替えられます。
+
+ファイル（20 個）
+  README.md
+  install_create_crypto.py
+  リリース情報.txt
+  変更点.txt
+  create_crypto/__init__.py
+  create_crypto/core.py
+  create_crypto/icons/create_crypto.png
+  create_crypto/icons/create_crypto_64.png
+  create_crypto/palette.py
+  create_crypto/rules/sheep.json
+  create_crypto/rules/snowleopard.json
+  create_crypto/textures/sheep_cheek.png
+  create_crypto/textures/snowleopard_cheek.png
+  create_crypto/ui.py
+  crypto_playblast/__init__.py
+  crypto_playblast/core.py
+  crypto_playblast/files.py
+  crypto_playblast/icons/crypto_playblast.png
+  crypto_playblast/icons/crypto_playblast_64.png
+  crypto_playblast/ui.py

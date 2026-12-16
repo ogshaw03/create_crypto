@@ -1,4 +1,4 @@
-# CREATE_CRYPTO — 決まったルールでクリプトのレンダーレイヤーを作る（v0.2.0）
+# CREATE_CRYPTO — 決まったルールでクリプトのレンダーレイヤーを作る（v0.3.0）
 
 Maya（2025。2023 以降で動きます）の Render Setup で、**クリプトマットのような色分けのレンダーレイヤー**を作るツールです。
 
@@ -61,6 +61,9 @@ crypto_SnowLeopard_Rig（レンダーレイヤー。SnowLeopard_Rig.ma のキャ
   crypto_SnowLeopard_Rig_others        パターン *   → crypto_others_SG（黒）    ← 「ほかのオブジェクトを黒にする」
   crypto_SnowLeopard_Rig_Hair_Layer    形状を指定   → crypto_SnowLeopard_Rig_Hair_Layer_SG（Hair_Layer の色）
   crypto_SnowLeopard_Rig_Eye_Layer     ...
+crypto_SnowLeopard_Rig_Cheek（テクスチャのレンダーレイヤー。チーク）
+  crypto_SnowLeopard_Rig_Cheek_others  パターン *   → 黒
+  crypto_SnowLeopard_Rig_Cheek_Cheek   顔の肌       → チークの白黒の画像をそのまま
 crypto_Sheep_Rig（Sheep_Rig.ma のキャラクター）
   ...
 ```
@@ -97,6 +100,27 @@ crypto_Sheep_Rig（Sheep_Rig.ma のキャラクター）
   すでに使った色に近すぎるときは次の位置へずらして決め、ルールのファイルに書いてあります。
   あとから足したキャラクターの部位は、前のキャラクターの同じ部位の色に合わせます（合わせる部位がないときだけ新しい色）。
 - チェックの付け外しでは色は変わりません。
+
+### テクスチャで分けるクリプト（チーク）
+
+チークのように、テクスチャに描かれていてグラデーションがある部位は、色のクリプトに混ぜると、ぼけたところがきれいに切れません。
+そこで、**キャラクターごとに別のレンダーレイヤー**（`crypto_<キャラクター>_Cheek`）で、白黒の画像のまま出します。
+
+- そのレイヤーでは、顔の肌のメッシュ（SnowLeopard は `polySurface20`、Sheep は `polySurface2`）にだけ画像を貼り、ほかは全部黒です。
+  手前にある髪などには、そのまま隠れます。
+- 色のクリプトのレイヤーでは、チークのところも顔の色のままです。
+- 一覧では、顔のコレクションの下に「Cheek（別レイヤー・白黒）」と出ます。チェックを外すと作りません。
+- CRYPTO_PLAYBLAST も、このレイヤーを `crypto_<キャラクター>_Cheek/` に書き出します（グラデーションがあるので、輪郭をなめらかにしなくても中間の値が入ります）。
+- **いまは仮の画像です**（「・仮」と出ます。丸が 2 つ。顔の UV には合わせていません）。
+
+**モデラーに用意してもらう画像**
+
+| 項目 | 内容 |
+|---|---|
+| UV | 顔のテクスチャ（SnowLeopard は `Fino_MI_Face_BaseColor.png`、Sheep は `Sheep_V2_Face_SS_BaseColor_sRGB.png`）と同じ |
+| 色 | チークを白、それ以外を黒。グラデーションはそのまま使います（色の変換はしません） |
+| 形式 | PNG（グレースケールでも RGB でも可。RGB なら R・G・B を同じ値に） |
+| 名前 | `snowleopard_cheek.png`、`sheep_cheek.png`（ツールの `create_crypto/textures/` に入っているものと置き換えて、新しい版で出します） |
 
 ### キャラクターの名前と読み込み方
 
