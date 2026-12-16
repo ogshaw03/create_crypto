@@ -116,14 +116,25 @@ def remote_versions():
     return sorted(vers, key=version_key, reverse=True)
 
 
+def releases():
+    """GitHub のリリースのページ（下書きは除く）。[{version, body, date}]（新しい順。読めないときは例外）。
+    date は公開日（YYYY-MM-DD）。"""
+    rels = json.loads(_get(API + "/releases?per_page=100").decode("utf-8"))
+    out = []
+    for r in rels:
+        if r.get("draft") or not r.get("tag_name"):
+            continue
+        out.append(dict(version=r["tag_name"].lstrip("v"), body=(r.get("body") or "").strip(),
+                        date=(r.get("published_at") or "")[:10]))
+    return sorted(out, key=lambda r: version_key(r["version"]), reverse=True)
+
+
 def release_notes():
     """{version: text} from the GitHub release pages (empty when none / offline)."""
     try:
-        rels = json.loads(_get(API + "/releases?per_page=100").decode("utf-8"))
+        return {r["version"]: r["body"] for r in releases()}
     except Exception:
         return {}
-    return {r.get("tag_name", "").lstrip("v"): (r.get("body") or "").strip()
-            for r in rels if r.get("tag_name")}
 
 
 def folder_notes(version):
@@ -181,6 +192,128 @@ def download(version, progress=None, dest=None):
         shutil.rmtree(target)
     os.rename(part, target)
     return target
+
+
+# ---------------------------------------------------------------------------
+# 変更点の見せ方（GitHub のリリースのページに寄せる。Qt の QTextBrowser に setHtml）
+# ---------------------------------------------------------------------------
+GREY, GREEN, LINK = "#8b949e", "#238636", "#58a6ff"
+
+
+def _esc(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _inline(text):
+    """1 行の中：**太字**・`コード`・[文字](URL)・裸の URL。HTML の文字はエスケープする。"""
+    out, pos = [], 0
+    pat = re.compile(r"\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?://[^)\s]+)\)|(https?://[^\s<>()]+)")
+    for m in pat.finditer(text):
+        out.append(_esc(text[pos:m.start()]))
+        if m.group(1) is not None:
+            out.append("<b>%s</b>" % _esc(m.group(1)))
+        elif m.group(2) is not None:
+            out.append('<code style="background-color:#2d333b;">%s</code>' % _esc(m.group(2)))
+        elif m.group(3) is not None:
+            out.append('<a href="%s" style="color:%s;">%s</a>' % (_esc(m.group(4)), LINK, _esc(m.group(3))))
+        else:
+            out.append('<a href="%s" style="color:%s;">%s</a>' % (_esc(m.group(5)), LINK, _esc(m.group(5))))
+        pos = m.end()
+    out.append(_esc(text[pos:]))
+    return "".join(out)
+
+
+def _old_heading(line, nxt):
+    """古い書き方の見出し：箇条書きのすぐ上の短い行（40 字以下、。：で終わらない）。"""
+    s = line.strip()
+    return bool(s) and len(s) <= 40 and not s.startswith(("-", "#")) and not s.endswith(("。", "：", ":")) \
+        and nxt.lstrip().startswith("- ")
+
+
+def markdown_html(body, title=""):
+    """変更点の本文（Markdown）を HTML にする。1 行目が題（「<TOOL> v<ver>」）と同じなら出さない。"""
+    lines = (body or "").replace("\r\n", "\n").split("\n")
+    if lines and title and lines[0].strip() == title.strip():
+        lines = lines[1:]
+    html, depth, open_li = [], 0, False
+
+    def close_lists(to=0):
+        nonlocal depth, open_li
+        while depth > to:
+            html.append("</li></ul>" if open_li or depth > to + 1 else "</ul>")
+            depth -= 1
+            open_li = depth > 0
+        if depth == 0:
+            open_li = False
+
+    for i, line in enumerate(lines):
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        s = line.strip()
+        if not s:
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        head = re.match(r"^(#{1,3})\s+(.*)$", s)
+        if s == "変更点" and not line.startswith(" "):
+            head = re.match(r"^(##)\s*(.*)$", "## 変更点")
+        elif not head and indent == 0 and _old_heading(line, nxt):
+            head = re.match(r"^(###)\s*(.*)$", "### " + s)
+        if head and indent == 0:
+            close_lists()
+            level = len(head.group(1))
+            size = {1: 18, 2: 16, 3: 14}[level]
+            html.append('<p style="font-size:%dpx; font-weight:bold; margin-top:14px; margin-bottom:4px;">%s</p>'
+                        % (size, _inline(head.group(2))))
+            if level <= 2:
+                html.append("<hr>")
+            continue
+        if s.startswith("- ") or s == "-":
+            level = 1 if indent < 2 else 2
+            if level > depth:
+                while depth < level:
+                    html.append('<ul style="margin-top:2px; margin-bottom:2px;">')
+                    depth += 1
+            else:
+                if level < depth:
+                    close_lists(level)
+                html.append("</li>")
+            html.append("<li>%s" % _inline(s[2:]))
+            open_li = True
+            continue
+        if indent > 0 and depth > 0 and open_li:        # 同じ項目の続きの行
+            html.append("<br>%s" % _inline(s))
+            continue
+        close_lists()
+        html.append("<p>%s</p>" % _inline(s))
+    close_lists()
+    return "".join(html)
+
+
+def notes_html(body, title, ver, date="", latest=False, footer=""):
+    """GitHub のリリースのページのような HTML。題（大きな太字）・灰色の行（緑の「最新」・ver・「<日付> 公開」）・線・本文・灰色の下の文。"""
+    meta = []
+    if latest:
+        meta.append('<span style="background-color:%s; color:#ffffff;">&nbsp;最新&nbsp;</span>' % GREEN)
+    if ver:
+        meta.append(_esc(ver))
+    if date:
+        meta.append("%s 公開" % _esc(date))
+    html = ['<p style="font-size:20px; font-weight:bold; margin-bottom:2px;">%s</p>' % _esc(title)]
+    if meta:
+        html.append('<p style="color:%s; margin-top:0px;">%s</p>' % (GREY, "&nbsp;&nbsp;".join(meta)))
+    html.append("<hr>")
+    html.append(markdown_html(body, title))
+    if footer:
+        html.append('<p style="color:%s; margin-top:12px;">%s</p>' % (GREY, _esc(footer).replace("\n", "<br>")))
+    return "".join(html)
+
+
+def notes_view():
+    """変更点を出す欄（読むだけ。リンクはブラウザで開く）。"""
+    _QtCore, QtWidgets, _w = _qt()
+    view = QtWidgets.QTextBrowser()
+    view.setOpenExternalLinks(True)
+    view.setReadOnly(True)
+    return view
 
 
 # ---------------------------------------------------------------------------
@@ -355,13 +488,13 @@ def _main_window():
 
 
 def make_dialog(parent=None, remote=None, notes=None):
-    """The 「CREATE_CRYPTO のインストール」 dialog.  ``remote`` / ``notes``: the
-    GitHub versions / release notes (read from GitHub when None)."""
+    """The 「CREATE_CRYPTO のインストール」 dialog.  ``remote`` / ``notes``: the GitHub versions /
+    release pages (releases() の一覧。read from GitHub when None)."""
     QtCore, QtWidgets, _wrap = _qt()
 
     dlg = QtWidgets.QDialog(parent or _main_window())
     dlg.setWindowTitle("CREATE_CRYPTO のインストール")
-    dlg.resize(460, 420)
+    dlg.resize(540, 640)
     lay = QtWidgets.QVBoxLayout(dlg)
     current = installed_root()
     cur_ver = version_of(current) if current else None
@@ -373,10 +506,8 @@ def make_dialog(parent=None, remote=None, notes=None):
     lay.addWidget(QtWidgets.QLabel("入れるバージョンを選んでください。"))
     lst = QtWidgets.QListWidget()
     lay.addWidget(lst, 1)
-    info = QtWidgets.QPlainTextEdit()
-    info.setReadOnly(True)
-    info.setMaximumHeight(130)
-    lay.addWidget(info)
+    info = notes_view()
+    lay.addWidget(info, 3)                          # 一覧の 3 倍の高さ
     error = ""
     if remote is None:
         try:
@@ -384,7 +515,11 @@ def make_dialog(parent=None, remote=None, notes=None):
         except Exception as exc:
             remote, error = [], str(exc)
     if notes is None:
-        notes = release_notes() if remote else {}
+        try:
+            notes = releases() if remote else []
+        except Exception:
+            notes = []
+    pages = {r["version"]: r for r in notes}
 
     def add(text, kind, value, note):
         it = QtWidgets.QListWidgetItem(text)
@@ -398,30 +533,32 @@ def make_dialog(parent=None, remote=None, notes=None):
     for i, v in enumerate(remote):
         tags = (["最新"] if i == 0 else []) + (["インストール済み"] if v == cur_ver and current
                                                and not is_dev(current) else [])
+        page = pages.get(v) or {}
         # the release page's text, else the folder's 変更点.txt (read when chosen)
-        add("v%s%s" % (v, ("（%s）" % "・".join(tags)) if tags else ""), "remote", v, notes.get(v) or None)
+        add("v%s%s" % (v, ("（%s）" % "・".join(tags)) if tags else ""), "remote", v,
+            dict(body=page.get("body") or None, date=page.get("date", ""), latest=i == 0))
     local = version_of(HERE)
     if local:
         tags = ["このファイルのフォルダ"] + (["開発用"] if is_dev(HERE) else []) + (["インストール済み"] if same(current, HERE) else [])
-        text = "ダウンロードせずに、このフォルダをそのまま使います:\n%s" % HERE
-        if local_notes(HERE):
-            text = local_notes(HERE) + "\n\n" + text
-        add("v%s（%s）" % (local, "・".join(tags)), "local", HERE, text)
+        add("v%s（%s）" % (local, "・".join(tags)), "local", HERE,
+            dict(html=notes_html(local_notes(HERE), "%s v%s" % (TOOL, local), "%s（%s）" % (local, "・".join(tags)),
+                                 footer="ダウンロードせずに、このフォルダをそのまま使います:\n%s" % HERE)))
     if not remote:
         msg = "GitHub のバージョンの一覧を読めませんでした。" + ("\n" + error if error else "")
-        it = add("（GitHub に接続できません）", "none", None, msg)
+        it = add("（GitHub に接続できません）", "none", None, dict(html="<p>%s</p>" % _esc(msg).replace("\n", "<br>")))
         it.setFlags(QtCore.Qt.NoItemFlags)
 
     def show_notes(it, _prev=None):
         if it is None:
-            info.setPlainText("")
+            info.setHtml("")
             return
         kind, value, note = it.data(QtCore.Qt.UserRole)
-        if note is None:
-            note = folder_notes(value) or "（変更点の説明はありません）"
-            note += "\n\nGitHub の v%s/ をダウンロードしてインストールします。" % value
+        if "html" not in note:
+            body = note["body"] or folder_notes(value) or "（変更点の説明はありません）"
+            note = dict(note, html=notes_html(body, "%s v%s" % (TOOL, value), "v" + value, note["date"], note["latest"],
+                                              "GitHub の v%s/ をダウンロードしてインストールします。" % value))
             it.setData(QtCore.Qt.UserRole, (kind, value, note))
-        info.setPlainText(note)
+        info.setHtml(note["html"])
     lst.currentItemChanged.connect(show_notes)
     for i in range(lst.count()):
         if lst.item(i).flags() & QtCore.Qt.ItemIsEnabled:
@@ -445,26 +582,10 @@ def make_dialog(parent=None, remote=None, notes=None):
         if it is None or not (it.flags() & QtCore.Qt.ItemIsEnabled):
             return
         kind, value, _note = it.data(QtCore.Qt.UserRole)
-        root = value
-        try:
-            if kind == "remote":
-                bar = QtWidgets.QProgressDialog("v%s をダウンロードしています..." % value, None, 0, 100, dlg)
-                bar.setWindowTitle(TOOL)
-                bar.setMinimumDuration(0)
-
-                def progress(done, total):
-                    bar.setValue(int(100.0 * done / total))
-                    QtWidgets.QApplication.processEvents()
-                try:
-                    root = download(value, progress)
-                finally:
-                    bar.close()
-            install(root)
-        except Exception as exc:
-            QtWidgets.QMessageBox.warning(dlg, TOOL, "インストールできませんでした:\n%s" % exc)
-            return
-        dlg.result_root = root
-        dlg.accept()
+        root = download_and_install(value, dlg) if kind == "remote" else _install_or_warn(value, dlg)
+        if root:
+            dlg.result_root = root
+            dlg.accept()
 
     def do_uninstall():
         if QtWidgets.QMessageBox.question(dlg, TOOL, "CREATE_CRYPTO をアンインストールしますか？\n"
@@ -482,8 +603,204 @@ def make_dialog(parent=None, remote=None, notes=None):
     return dlg
 
 
+def _install_or_warn(root, parent):
+    _QtCore, QtWidgets, _w = _qt()
+    try:
+        install(root)
+    except Exception as exc:
+        QtWidgets.QMessageBox.warning(parent, TOOL, "インストールできませんでした:\n%s" % exc)
+        return None
+    return root
+
+
+def download_and_install(version, parent=None):
+    """GitHub の v<version>/ をダウンロードして（進捗のダイアログ）、インストールする。
+    戻り値：入れたフォルダ。失敗したら知らせて None。"""
+    _QtCore, QtWidgets, _w = _qt()
+    try:
+        bar = QtWidgets.QProgressDialog("v%s をダウンロードしています..." % version, None, 0, 100, parent)
+        bar.setWindowTitle(TOOL)
+        bar.setMinimumDuration(0)
+
+        def progress(done, total):
+            bar.setValue(int(100.0 * done / total))
+            QtWidgets.QApplication.processEvents()
+        try:
+            root = download(version, progress)
+        finally:
+            bar.close()
+    except Exception as exc:
+        QtWidgets.QMessageBox.warning(parent, TOOL, "インストールできませんでした:\n%s" % exc)
+        return None
+    return _install_or_warn(root, parent)
+
+
 def show_dialog(parent=None):
     return _exec(make_dialog(parent))
+
+
+# ---------------------------------------------------------------------------
+# 新しいバージョンのお知らせ（パネルを開いたとき。check_new_version から）
+# ---------------------------------------------------------------------------
+CHECK_DATE = TOOL + "_updateCheckDate"     # optionVar：今日もう確かめたか（YYYY-MM-DD）
+SKIP = TOOL + "_updateSkip"                # optionVar：「この版は知らせない」にした版
+MAX_NOTES = 5
+_jobs = []                                  # 動いている確かめ（スレッドとタイマーを生かしておく）
+
+
+def _today():
+    import datetime
+    return datetime.date.today().isoformat()
+
+
+def _option(name):
+    import maya.cmds as cmds
+    return cmds.optionVar(query=name) if cmds.optionVar(exists=name) else ""
+
+
+def _fetch(current):
+    """GitHub から：版の一覧と、今より新しい版の変更点。{versions, releases}（読めないときは例外）。"""
+    vers = remote_versions()
+    try:
+        rels = releases()
+    except Exception:
+        rels = []
+    have = {r["version"] for r in rels}
+    for v in vers:                                  # リリースのページがない版は 変更点.txt
+        if version_key(v) > version_key(current) and v not in have:
+            rels.append(dict(version=v, body=folder_notes(v), date=""))
+    return dict(versions=vers, releases=rels)
+
+
+def check_for_update(force=False, fetch=None, on_done=None):
+    """GitHub に今より新しい版があれば、お知らせ（make_update_dialog）を出す。Maya は待たせない。
+
+    開発版・版が読めない・今日もう確かめたときは見ない（force で必ず見る）。fetch：GitHub を読む代わり（確かめ用。
+    {versions, releases} を返す関数）。on_done(お知らせの画面か None)：終わったとき。"""
+    import threading
+    QtCore, _QtWidgets, _w = _qt()
+    import maya.cmds as cmds
+    current = version_of(HERE)
+    if not force and (is_dev(HERE) or not current or _option(CHECK_DATE) == _today()):
+        if on_done:
+            on_done(None)
+        return None
+    box = {}
+
+    def work():
+        try:
+            box["data"] = (fetch or _fetch)(current or "0")
+        except Exception as exc:
+            box["error"] = exc
+    th = threading.Thread(target=work, name=TOOL + "-update-check")
+    th.daemon = True
+    th.start()
+    timer = QtCore.QTimer()
+    job = dict(thread=th, timer=timer, left=int(3 * TIMEOUT * 1000 / 250))
+
+    def finish(dlg):
+        timer.stop()
+        if job in _jobs:
+            _jobs.remove(job)
+        if on_done:
+            on_done(dlg)
+
+    def poll():
+        job["left"] -= 1
+        if th.is_alive():
+            if job["left"] <= 0:
+                print("[%s] 新しいバージョンを確かめられませんでした（時間切れ）" % TOOL)
+                finish(None)
+            return
+        if "error" in box:
+            print("[%s] 新しいバージョンを確かめられませんでした: %s" % (TOOL, box["error"]))
+            finish(None)
+            return
+        cmds.optionVar(stringValue=(CHECK_DATE, _today()))
+        data = box["data"]
+        newer = sorted([v for v in data["versions"] if version_key(v) > version_key(current or "0")],
+                       key=version_key, reverse=True)
+        dlg = None
+        if newer and newer[0] != _option(SKIP):
+            dlg = make_update_dialog(current, newer, data.get("releases") or [])
+            dlg.show()
+        finish(dlg)
+    timer.timeout.connect(poll)
+    timer.start(250)
+    _jobs.append(job)
+    return job
+
+
+def make_update_dialog(current, newer, rels, parent=None):
+    """「CREATE_CRYPTO の新しいバージョン」（モーダルにしない）。newer：今より新しい版（新しい順）。"""
+    QtCore, QtWidgets, _w = _qt()
+    import maya.cmds as cmds
+    latest = newer[0]
+    pages = {r["version"]: r for r in rels}
+    dlg = QtWidgets.QDialog(parent or _main_window())
+    dlg.setWindowTitle("%s の新しいバージョン" % TOOL)
+    dlg.setModal(False)
+    dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
+    dlg.resize(540, 600)
+    lay = QtWidgets.QVBoxLayout(dlg)
+    head = QtWidgets.QLabel("%s の新しいバージョン <b>v%s</b> があります（いま使っているのは v%s）。"
+                            % (TOOL, _esc(latest), _esc(current or "?")))
+    head.setWordWrap(True)
+    lay.addWidget(head)
+    view = notes_view()
+    html = []
+    for v in newer[:MAX_NOTES]:
+        page = pages.get(v) or {}
+        html.append(notes_html(page.get("body") or "（変更点の説明はありません）", "%s v%s" % (TOOL, v), "v" + v,
+                               page.get("date", ""), v == latest))
+    if len(newer) > MAX_NOTES:
+        html.append('<p style="color:%s;">ほかに %d 個の版があります（「バージョン...」で見られます）。</p>'
+                    % (GREY, len(newer) - MAX_NOTES))
+    view.setHtml('<br>'.join(html))
+    lay.addWidget(view, 1)
+    foot = QtWidgets.QLabel("「v%s をインストール」で、ダウンロードしてすぐ切り替えます（ほかの版は「バージョン...」から）。" % latest)
+    foot.setWordWrap(True)
+    lay.addWidget(foot)
+    row = QtWidgets.QHBoxLayout()
+    b_skip = QtWidgets.QPushButton("この版は知らせない")
+    b_later = QtWidgets.QPushButton("あとで")
+    b_versions = QtWidgets.QPushButton("バージョン...")
+    b_install = QtWidgets.QPushButton("v%s をインストール" % latest)
+    b_install.setDefault(True)
+    b_install.setAutoDefault(True)
+    row.addWidget(b_skip)
+    row.addStretch(1)
+    for b in (b_later, b_versions, b_install):
+        row.addWidget(b)
+    lay.addLayout(row)
+    buttons = (b_skip, b_later, b_versions, b_install)
+
+    def do_install():
+        for b in buttons:
+            b.setEnabled(False)
+        root = download_and_install(latest, dlg)
+        if root:
+            dlg.close()
+        else:
+            for b in buttons:
+                b.setEnabled(True)
+
+    def do_versions():
+        import maya.utils
+        dlg.close()
+        maya.utils.executeDeferred(show_dialog)
+
+    def do_skip():
+        cmds.optionVar(stringValue=(SKIP, latest))
+        dlg.close()
+
+    b_install.clicked.connect(do_install)
+    b_versions.clicked.connect(do_versions)
+    b_later.clicked.connect(dlg.close)
+    b_skip.clicked.connect(do_skip)
+    dlg.view, dlg.versions = view, list(newer)
+    dlg.skip_button, dlg.later_button, dlg.versions_button, dlg.install_button = buttons
+    return dlg
 
 
 def onMayaDroppedPythonFile(obj):
