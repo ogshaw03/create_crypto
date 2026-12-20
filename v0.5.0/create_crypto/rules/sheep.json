@@ -1,0 +1,102 @@
+{
+  "character": "Sheep",
+  "root": "Group",
+  "source": "Sheep_FaceRig_rig_ok3_rule.ma",
+  "collections": [
+    {
+      "name": "Hair_Layer",
+      "members": [
+        "Geometry|Hair_B",
+        "Geometry|Hair_E",
+        "Geometry|Sheep_Geo|group5|Hair_D",
+        "Geometry|Sheep_Geo|polySurface16",
+        "Geometry|Sheep_Geo|polySurface29"
+      ],
+      "color": "#c75a6e"
+    },
+    {
+      "name": "Hair_Front_Layer",
+      "members": [
+        "Geometry|Sheep_Geo|group2|Hair_A"
+      ],
+      "color": "#539e08"
+    },
+    {
+      "name": "Horn_Layer",
+      "members": [
+        "Geometry|Sheep_Geo|Horn"
+      ],
+      "color": "#9e0808"
+    },
+    {
+      "name": "Face_Layer",
+      "members": [
+        "Geometry|Sheep_Geo|Head_grp|Eyebrow",
+        "Geometry|Sheep_Geo|Head_grp|Eyelash",
+        "Geometry|Sheep_Geo|Nosemesh1",
+        "Geometry|Sheep_Geo|Teeth_A",
+        "Geometry|Sheep_Geo|Teeth_B",
+        "Geometry|Sheep_Geo|Tongue",
+        "Geometry|Sheep_Geo|polySurface1",
+        "Geometry|Sheep_Geo|polySurface2",
+        "Geometry|Sheep_Geo|polySurface3"
+      ],
+      "color": "#e219ff",
+      "textures": [
+        {
+          "name": "FaceMask",
+          "file": "Sheep_V2_Face_SS_ColorMask_sRGB.png",
+          "placeholder": false,
+          "members": [
+            "Geometry|Sheep_Geo|polySurface2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Eye_Layer",
+      "members": [
+        "Geometry|Sheep_Geo|polySurface14",
+        "Geometry|Sheep_Geo|polySurface15"
+      ],
+      "color": "#5ac7b2"
+    },
+    {
+      "name": "Cloth_Black",
+      "members": [
+        "Geometry|Sheep_Geo|Color|Color"
+      ],
+      "color": "#7c5ac7"
+    },
+    {
+      "name": "Cloth_Layer",
+      "members": [
+        "Geometry|Sheep_Geo|Color|Frills",
+        "Geometry|Sheep_Geo|Pants|Frills",
+        "Geometry|Sheep_Geo|Pants|Pants",
+        "Geometry|Sheep_Geo|Ribbon",
+        "Geometry|Sheep_Geo|Scrunchie",
+        "Geometry|Sheep_Geo|Shirt",
+        "Geometry|Sheep_Geo|Shoes",
+        "Geometry|Sheep_Geo|Socks",
+        "Geometry|Sheep_Geo|Suspenders",
+        "Geometry|Sheep_Geo|Tail"
+      ],
+      "color": "#a5c75a"
+    },
+    {
+      "name": "Brooch_Layer",
+      "members": [
+        "Geometry|Sheep_Geo|Brooch"
+      ],
+      "color": "#3619ff"
+    },
+    {
+      "name": "Body_Layer",
+      "members": [
+        "Geometry|Sheep_Geo|Body"
+      ],
+      "color": "#19ff53"
+    }
+  ]
+}
